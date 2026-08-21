@@ -1,0 +1,16 @@
+# Secrets and local configuration
+.env
+.env.local
+*.pem
+
+# Build output
+/bin/
+/tmp/
+coverage.out
+coverage.html
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
