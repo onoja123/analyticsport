@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analyticsport-api
+  labels: { app: analyticsport, component: api }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: analyticsport, component: api }
+  template:
+    metadata:
+      labels: { app: analyticsport, component: api }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      # Above HTTP_SHUTDOWN_TIMEOUT so in-flight requests actually drain.
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: api
+          image: ghcr.io/onoja123/analyticsport:latest
+          command: ["/usr/local/bin/api"]
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - configMapRef: { name: analyticsport }
+            - secretRef: { name: analyticsport }
+       
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          # Migrations run at startup, so the first probe may take a while.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            failureThreshold: 30
+            periodSeconds: 2
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: "1",  memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analyticsport-api
+  labels: { app: analyticsport, component: api }
+spec:
+  selector: { app: analyticsport, component: api }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: analyticsport-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: analyticsport, component: api }

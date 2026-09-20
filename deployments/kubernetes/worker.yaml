@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analyticsport-worker
+  labels: { app: analyticsport, component: worker }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: analyticsport, component: worker }
+  template:
+    metadata:
+      labels: { app: analyticsport, component: worker }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: "/metrics"
+    spec:
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: worker
+          image: ghcr.io/onoja123/analyticsport:latest
+          command: ["/usr/local/bin/worker"]
+          ports:
+            - { name: health, containerPort: 8081 }
+          envFrom:
+            - configMapRef: { name: analyticsport }
+            - secretRef: { name: analyticsport }
+          env:
+            # The API owns migrations.
+            - { name: DATABASE_AUTO_MIGRATE, value: "false" }
+          livenessProbe:
+            httpGet: { path: /health, port: health }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /ready, port: health }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits:   { cpu: "2",  memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

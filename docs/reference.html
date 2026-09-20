@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnalyticsPort API reference</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --fg: #16181d; --muted: #5b6472; --line: #e3e6ea;
+    --panel: #f7f8fa; --accent: #2f6feb;
+    --get: #1f7a4d; --post: #2f6feb; --patch: #a56a00; --delete: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101317; --fg: #e6e9ee; --muted: #98a1af; --line: #262b33;
+            --panel: #171b21; --accent: #6f9bf5;
+            --get: #4ec98a; --post: #6f9bf5; --patch: #e0a53a; --delete: #f2776b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 2rem 1.5rem 1.25rem; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0 0 .35rem; font-size: 1.5rem; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); max-width: 60ch; }
+  main { max-width: 60rem; margin: 0 auto; padding: 1.5rem; }
+  section { margin-bottom: 2.5rem; }
+  h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .08em;
+       color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: .5rem; }
+  details { border: 1px solid var(--line); border-radius: 8px; margin: .5rem 0; background: var(--panel); }
+  summary { cursor: pointer; padding: .7rem .9rem; display: flex; gap: .75rem; align-items: baseline;
+            flex-wrap: wrap; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .method { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+            padding: .3rem .45rem; border-radius: 4px; border: 1px solid currentColor; }
+  .get { color: var(--get); } .post { color: var(--post); }
+  .patch { color: var(--patch); } .delete { color: var(--delete); }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .summary { color: var(--muted); font-size: 13px; }
+  .body { padding: 0 .9rem .9rem; border-top: 1px solid var(--line); }
+  .body p { white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: .5rem 0 1rem; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  pre { overflow-x: auto; background: var(--bg); border: 1px solid var(--line);
+        border-radius: 6px; padding: .7rem; font-size: 12.5px; }
+  .auth { font-size: 12px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>AnalyticsPort API</h1>
+  <p id="intro">Loading the OpenAPI document…</p>
+  <p class="auth">Machine-readable document: <a href="/openapi.json">/openapi.json</a></p>
+</header>
+<main id="content"></main>
+<script>
+(function () {
+  var METHODS = ['get', 'post', 'patch', 'put', 'delete'];
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') { node.textContent = attrs[k]; } else { node.setAttribute(k, attrs[k]); }
+    });
+    (children || []).forEach(function (child) { node.appendChild(child); });
+    return node;
+  }
+
+  function schemaName(schema) {
+    if (!schema) return '';
+    if (schema.$ref) return schema.$ref.split('/').pop();
+    if (schema.type === 'array') return schemaName(schema.items) + '[]';
+    return schema.type || 'object';
+  }
+
+  function paramsTable(params) {
+    if (!params || !params.length) return null;
+    var rows = params.map(function (p) {
+      return el('tr', {}, [
+        el('td', {}, [el('code', { text: p.name })]),
+        el('td', { text: p.in }),
+        el('td', { text: p.required ? 'required' : 'optional' }),
+        el('td', { text: p.description || '' })
+      ]);
+    });
+    var head = el('tr', {}, ['Name', 'In', '', 'Description'].map(function (t) {
+      return el('th', { text: t });
+    }));
+    return el('table', {}, [head].concat(rows));
+  }
+
+  function responsesTable(responses) {
+    var codes = Object.keys(responses || {}).sort();
+    if (!codes.length) return null;
+    var rows = codes.map(function (code) {
+      var r = responses[code];
+      var description = r.description || (r.$ref ? r.$ref.split('/').pop() : '');
+      return el('tr', {}, [
+        el('td', {}, [el('code', { text: code })]),
+        el('td', { text: description })
+      ]);
+    });
+    return el('table', {}, [el('tr', {}, [el('th', { text: 'Status' }), el('th', { text: 'Meaning' })])].concat(rows));
+  }
+
+  function example(body) {
+    if (!body || !body.content) return null;
+    var type = Object.keys(body.content)[0];
+    var media = body.content[type];
+    if (!media || media.example === undefined) return null;
+    return el('pre', {}, [el('code', { text: JSON.stringify(media.example, null, 2) })]);
+  }
+
+  function operation(path, method, op) {
+    var head = el('summary', {}, [
+      el('span', { class: 'method ' + method, text: method.toUpperCase() }),
+      el('span', { class: 'path', text: path }),
+      el('span', { class: 'summary', text: op.summary || '' })
+    ]);
+
+    var body = el('div', { class: 'body' }, [el('p', { text: op.description || '' })]);
+
+    var auth = (op.security && op.security.length === 0) ? 'Public endpoint.' : 'Requires authentication.';
+    body.appendChild(el('p', { class: 'auth', text: auth }));
+
+    var params = paramsTable(op.parameters);
+    if (params) { body.appendChild(el('h4', { text: 'Parameters' })); body.appendChild(params); }
+
+    if (op.requestBody) {
+      body.appendChild(el('h4', { text: 'Request body' }));
+      var content = op.requestBody.content || {};
+      var type = Object.keys(content)[0] || '';
+      body.appendChild(el('p', { class: 'auth', text: type + ' · ' + schemaName(content[type] && content[type].schema) }));
+      var sample = example(op.requestBody);
+      if (sample) body.appendChild(sample);
+    }
+
+    body.appendChild(el('h4', { text: 'Responses' }));
+    body.appendChild(responsesTable(op.responses));
+
+    var successCode = Object.keys(op.responses || {}).filter(function (c) { return c[0] === '2'; })[0];
+    if (successCode) {
+      var sample2 = example(op.responses[successCode]);
+      if (sample2) {
+        body.appendChild(el('h4', { text: 'Example response' }));
+        body.appendChild(sample2);
+      }
+    }
+
+    return el('details', {}, [head, body]);
+  }
+
+  fetch('/openapi.json').then(function (response) {
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  }).then(function (doc) {
+    document.getElementById('intro').textContent = doc.info.description.split('\n')[0];
+
+    var byTag = {};
+    Object.keys(doc.paths).forEach(function (path) {
+      METHODS.forEach(function (method) {
+        var op = doc.paths[path][method];
+        if (!op) return;
+        var tag = (op.tags && op.tags[0]) || 'Other';
+        (byTag[tag] = byTag[tag] || []).push({ path: path, method: method, op: op });
+      });
+    });
+
+    var content = document.getElementById('content');
+    (doc.tags || []).forEach(function (tag) {
+      var group = byTag[tag.name];
+      if (!group) return;
+      var section = el('section', {}, [
+        el('h2', { text: tag.name }),
+        el('p', { class: 'summary', text: tag.description || '' })
+      ]);
+      group.forEach(function (entry) {
+        section.appendChild(operation(entry.path, entry.method, entry.op));
+      });
+      content.appendChild(section);
+    });
+  }).catch(function (err) {
+    document.getElementById('intro').textContent = 'Could not load /openapi.json: ' + err.message;
+  });
+})();
+</script>
+</body>
+</html>
